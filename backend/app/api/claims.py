@@ -30,6 +30,9 @@ from app.schemas.document import (
     DocumentUploadResponse,
 )
 
+from app.services.extraction_service import process_document_extraction
+from app.schemas.document import DocumentExtractionResponse
+
 router = APIRouter(prefix="/claims", tags=["Claims"])
 
 
@@ -288,3 +291,42 @@ async def upload_claim_document(
         created_at=document.created_at,
     )
 
+
+
+@router.post(
+    "/{claim_id}/documents/{document_id}/extract",
+    response_model=DocumentExtractionResponse,
+)
+def extract_claim_document(
+    claim_id: UUID,
+    document_id: UUID,
+    db: Session = Depends(get_db),
+):
+    document = db.get(ClaimDocument, document_id)
+
+    if not document or document.claim_id != claim_id:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found for this claim",
+        )
+
+    try:
+        extraction = process_document_extraction(document, db)
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Document text extraction failed",
+        )
+
+    extracted_data = extraction.extracted_data
+
+    return DocumentExtractionResponse(
+        document_id=document.id,
+        total_pages=extracted_data["total_pages"],
+        ocr_pages=extracted_data["ocr_pages"],
+        extracted_characters=extracted_data["extracted_characters"],
+        full_text=extracted_data["full_text"],
+        pages=extracted_data["pages"],
+        processing_status=document.processing_status,
+    )

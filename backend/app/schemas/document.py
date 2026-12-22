@@ -26,3 +26,18 @@ class DocumentUploadResponse(BaseModel):
     sha256: str
     processing_status: str
     created_at: datetime
+
+class ExtractedPageResponse(BaseModel):
+    page_number: int
+    text: str
+    extraction_method: str
+
+
+class DocumentExtractionResponse(BaseModel):
+    document_id: UUID
+    total_pages: int
+    ocr_pages: int
+    extracted_characters: int
+    full_text: str
+    pages: list[ExtractedPageResponse]
+    processing_status: str
