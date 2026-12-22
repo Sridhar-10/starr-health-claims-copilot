@@ -1,23 +1,73 @@
-
+import hashlib
+import uuid
+from pathlib import Path
 from uuid import UUID
 
-from app.models.document import ClaimDocument
-from app.schemas.document import ClaimDocumentResponse
-
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+import magic
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+    UploadFile,
+    File,
+    status,
+)
 from sqlalchemy import select, func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.claim import Claim
+from app.models.document import ClaimDocument
 from app.schemas.claim import (
     ClaimCreate,
     ClaimResponse,
     ClaimListResponse,
 )
+from app.schemas.document import (
+    ClaimDocumentResponse,
+    DocumentUploadResponse,
+)
 
 router = APIRouter(prefix="/claims", tags=["Claims"])
+
+
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+STORAGE_DIR = BASE_DIR.parent / "storage" / "claims"
+
+MAX_FILE_SIZE = 10 * 1024 * 1024
+
+ALLOWED_MIME_TYPES = {
+    "application/pdf": "pdf",
+    "image/jpeg": "jpg",
+    "image/png": "png",
+}
+
+def validate_document(content: bytes) -> str:
+    mime_type = magic.from_buffer(content, mime=True)
+
+    if mime_type not in ALLOWED_MIME_TYPES:
+        raise HTTPException(
+            status_code=415,
+            detail="Only PDF, JPG, and PNG files are allowed",
+        )
+
+    if mime_type == "application/pdf":
+        import pymupdf
+
+        try:
+            with pymupdf.open(stream=content, filetype="pdf") as pdf:
+                if pdf.page_count == 0:
+                    raise ValueError("Empty PDF")
+        except Exception:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid or corrupted PDF file",
+            )
+
+    return mime_type
 
 
 @router.post(
@@ -116,3 +166,125 @@ def list_claim_documents(
         .where(ClaimDocument.claim_id == claim_id)
         .order_by(ClaimDocument.created_at.desc())
     ).all()
+
+
+@router.post(
+    "/{claim_id}/documents",
+    response_model=DocumentUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_claim_document(
+    claim_id: UUID,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    # 1. Verify that the claim exists
+    claim = db.get(Claim, claim_id)
+
+    if not claim:
+        raise HTTPException(
+            status_code=404,
+            detail="Claim not found",
+        )
+
+    # 2. Validate filename
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Filename is required",
+        )
+
+    original_filename = Path(file.filename).name
+
+    if len(original_filename) > 255:
+        raise HTTPException(
+            status_code=400,
+            detail="Filename must not exceed 255 characters",
+        )
+
+    # 3. Read file in chunks and enforce size limit
+    content = bytearray()
+
+    while True:
+        chunk = await file.read(1024 * 1024)
+
+        if not chunk:
+            break
+
+        content.extend(chunk)
+
+        if len(content) > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="File size must not exceed 10 MB",
+            )
+
+    if not content:
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded file is empty",
+        )
+
+    content_bytes = bytes(content)
+
+    # 4. Validate actual file content
+    mime_type = validate_document(content_bytes)
+    file_extension = ALLOWED_MIME_TYPES[mime_type]
+
+    # 5. Calculate SHA-256
+    file_hash = hashlib.sha256(content_bytes).hexdigest()
+
+    # 6. Generate a safe storage filename
+    document_id = uuid.uuid4()
+
+    STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+
+    stored_filename = f"{document_id}.{file_extension}"
+    file_path = STORAGE_DIR / stored_filename
+
+    # 7. Save file
+    try:
+        with file_path.open("xb") as stored_file:
+            stored_file.write(content_bytes)
+
+        # 8. Save metadata in PostgreSQL
+        document = ClaimDocument(
+            id=document_id,
+            claim_id=claim_id,
+            filename=original_filename,
+            file_path=str(file_path),
+            document_type=file_extension,
+            sha256=file_hash,
+            mime_type=mime_type,
+            processing_status="pending",
+        )
+
+        db.add(document)
+        db.commit()
+        db.refresh(document)
+
+    except Exception:
+        db.rollback()
+
+        if file_path.exists():
+            file_path.unlink()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to store uploaded document",
+        )
+
+    finally:
+        await file.close()
+
+    return DocumentUploadResponse(
+        id=document.id,
+        claim_id=document.claim_id,
+        filename=document.filename,
+        file_type=document.mime_type,
+        file_size=len(content_bytes),
+        sha256=document.sha256,
+        processing_status=document.processing_status,
+        created_at=document.created_at,
+    )
+
