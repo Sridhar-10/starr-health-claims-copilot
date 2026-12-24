@@ -3,13 +3,14 @@ from sqlalchemy.orm import Session
 
 from app.models.document import ClaimDocument, Extraction
 from app.services.document_extractor import extract_document_text
+from app.services.structured_extraction_service import extract_structured_claim
 
 
 def process_document_extraction(
     document: ClaimDocument,
     db: Session,
 ) -> Extraction:
-    """Extract document text and persist the result."""
+    """Extract OCR text, structured claim fields, and persist the result."""
 
     document.processing_status = "processing"
     db.commit()
@@ -30,6 +31,11 @@ def process_document_extraction(
         else:
             extraction_method = "none"
 
+        # Extract structured claim fields from OCR text.
+        structured_claim = extract_structured_claim(
+            result["full_text"]
+        )
+
         extraction_data = {
             "total_pages": result["total_pages"],
             "ocr_pages": result["ocr_pages"],
@@ -37,11 +43,14 @@ def process_document_extraction(
             "full_text": result["full_text"],
             "extracted_characters": len(result["full_text"]),
             "average_confidence": result["average_confidence"],
+            "structured_claim": structured_claim.model_dump(mode="json"),
         }
 
-        extraction = db.query(Extraction).filter(
-            Extraction.document_id == document.id
-        ).first()
+        extraction = (
+            db.query(Extraction)
+            .filter(Extraction.document_id == document.id)
+            .first()
+        )
 
         if extraction:
             extraction.extracted_data = extraction_data

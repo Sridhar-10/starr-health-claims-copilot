@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>Claims Officer Workbench</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#detail">Skip to claim detail</a>
+
+  <header class="topbar">
+    <h1>Claims Officer Workbench</h1>
+    <label class="officer">
+      <span>Officer</span>
+      <input id="officer" type="text" maxlength="100" placeholder="your name (recorded in the audit trail)" autocomplete="off">
+    </label>
+    <button id="signout" type="button" hidden>Lock</button>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="Claims">
+      <div class="filters">
+        <input id="search" type="search" placeholder="Search claim, policy or patient" aria-label="Search claims">
+        <select id="status-filter" aria-label="Filter by status">
+          <option value="">All statuses</option>
+          <option value="received">Received</option>
+          <option value="processing">Processing</option>
+          <option value="adjudicated">Adjudicated</option>
+          <option value="review_required">Review required</option>
+          <option value="submitted">Submitted</option>
+          <option value="failed">Failed</option>
+        </select>
+      </div>
+      <ul id="claim-list" class="claim-list"></ul>
+      <div class="pager">
+        <button id="prev" type="button">Previous</button>
+        <span id="page-info" aria-live="polite"></span>
+        <button id="next" type="button">Next</button>
+      </div>
+    </aside>
+
+    <main id="detail" class="detail" tabindex="-1">
+      <p class="empty">Select a claim to see its decision, evidence and audit trail.</p>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <div id="confirm-body"></div>
+      <menu>
+        <button value="cancel" type="submit">Cancel</button>
+        <button value="ok" type="submit" class="danger" id="confirm-ok">Confirm</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

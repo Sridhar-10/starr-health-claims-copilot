@@ -33,6 +33,9 @@ class ClaimResponse(BaseModel):
     discharge_date: datetime | None
     billed_amount: Decimal | None
 
+    hospital_name: str | None = None
+    network_declared: bool | None = None
+
     status: str
     created_at: datetime
     updated_at: datetime

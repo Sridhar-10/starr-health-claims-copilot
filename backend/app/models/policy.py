@@ -34,6 +34,8 @@ class Policy(Base):
 
     policy_number: Mapped[str] = mapped_column(String(100), index=True)
 
+    uin: Mapped[str] = mapped_column(String(100), index=True)
+
     version: Mapped[int] = mapped_column(Integer, default=1)
 
     policy_name: Mapped[str] = mapped_column(String(255))

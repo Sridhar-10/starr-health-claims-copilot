@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Numeric, String, Text
+from sqlalchemy import Boolean, DateTime, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import Uuid
 
@@ -35,6 +35,12 @@ class Claim(Base):
     discharge_date: Mapped[datetime | None] = mapped_column(DateTime)
 
     billed_amount: Mapped[float | None] = mapped_column(Numeric(12, 2))
+
+    # Declared by the submitter; informational (the wording attaches no
+    # payout rule to network status).
+    network_declared: Mapped[bool | None] = mapped_column(Boolean)
+
+    hospital_name: Mapped[str | None] = mapped_column(String(255))
 
     status: Mapped[str] = mapped_column(
         String(50), default="received", index=True

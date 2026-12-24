@@ -31,6 +31,7 @@ pymupdf4llm==2.3
 pymupdf_layout==2.3
 python-dotenv==1.2.4
 python-magic==0.4.27
+pytesseract==0.3.13
 python-multipart==0.0.37
 PyYAML==6.0.5
 SQLAlchemy==2.1.10

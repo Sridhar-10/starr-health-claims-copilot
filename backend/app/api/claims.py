@@ -3,7 +3,6 @@ import uuid
 from pathlib import Path
 from uuid import UUID
 
-import magic
 from fastapi import (
     APIRouter,
     Depends,
@@ -30,6 +29,13 @@ from app.schemas.document import (
     DocumentUploadResponse,
 )
 
+from app.services.document_storage import (
+    ALLOWED_MIME_TYPES as _ALLOWED_MIME_TYPES,
+    MAX_FILE_SIZE as _MAX_FILE_SIZE,
+    DocumentRejected,
+    sniff_document,
+    storage_dir,
+)
 from app.services.extraction_service import process_document_extraction
 from app.schemas.document import DocumentExtractionResponse
 
@@ -37,40 +43,15 @@ router = APIRouter(prefix="/claims", tags=["Claims"])
 
 
 
-BASE_DIR = Path(__file__).resolve().parents[2]
-STORAGE_DIR = BASE_DIR.parent / "storage" / "claims"
+MAX_FILE_SIZE = _MAX_FILE_SIZE
+ALLOWED_MIME_TYPES = _ALLOWED_MIME_TYPES
 
-MAX_FILE_SIZE = 10 * 1024 * 1024
-
-ALLOWED_MIME_TYPES = {
-    "application/pdf": "pdf",
-    "image/jpeg": "jpg",
-    "image/png": "png",
-}
 
 def validate_document(content: bytes) -> str:
-    mime_type = magic.from_buffer(content, mime=True)
-
-    if mime_type not in ALLOWED_MIME_TYPES:
-        raise HTTPException(
-            status_code=415,
-            detail="Only PDF, JPG, and PNG files are allowed",
-        )
-
-    if mime_type == "application/pdf":
-        import pymupdf
-
-        try:
-            with pymupdf.open(stream=content, filetype="pdf") as pdf:
-                if pdf.page_count == 0:
-                    raise ValueError("Empty PDF")
-        except Exception:
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid or corrupted PDF file",
-            )
-
-    return mime_type
+    try:
+        return sniff_document(content)
+    except DocumentRejected as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
 
 
 @router.post(
@@ -240,10 +221,11 @@ async def upload_claim_document(
     # 6. Generate a safe storage filename
     document_id = uuid.uuid4()
 
-    STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+    upload_dir = storage_dir()
+    upload_dir.mkdir(parents=True, exist_ok=True)
 
     stored_filename = f"{document_id}.{file_extension}"
-    file_path = STORAGE_DIR / stored_filename
+    file_path = upload_dir / stored_filename
 
     # 7. Save file
     try:

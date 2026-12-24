@@ -1,0 +1,51 @@
+# The whole application in Docker: API + officer workbench + its own PostgreSQL.
+#
+#   docker compose -f docker-compose.deploy.yml up -d --build
+#
+# Settings come from .env (see .env.example and docs/DEPLOYMENT.md). Nothing secret is written here.
+# This is a separate Compose project with its own volumes, so it never touches the development
+# database started by docker-compose.yml.
+name: starr-claims
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: starr_claims
+      POSTGRES_USER: starr_admin
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - db_data:/var/lib/postgresql/data      # no published port: only the app can reach it
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U starr_admin -d starr_claims"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # DB_PASSWORD must be URL-safe (letters, digits, - _ . ~), e.g. from `secrets.token_urlsafe`.
+      DATABASE_URL: postgresql+psycopg://starr_admin:${DB_PASSWORD}@db:5432/starr_claims
+      SOAP_BASE_URL: ${SOAP_BASE_URL:?set SOAP_BASE_URL in .env}
+      SOAP_USERNAME: ${SOAP_USERNAME:?set SOAP_USERNAME in .env}
+      SOAP_PASSWORD: ${SOAP_PASSWORD:?set SOAP_PASSWORD in .env}
+      ACCESS_TOKEN: ${ACCESS_TOKEN:?set ACCESS_TOKEN in .env}
+      PROTECT_EVAL: ${PROTECT_EVAL:-false}
+      MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS:-3}
+    ports:
+      # Local only by default. On a public server set APP_BIND=0.0.0.0 (and put HTTPS in front).
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8000}:8000"
+    volumes:
+      - claim_files:/data/files                # claim documents (personal data): keep this volume
+      # The three policy wording PDFs, read at start-up only until all three products are stored.
+      - ${POLICY_SOURCE:-./data/assignment/policies}:/app/backend/policies:ro
+
+volumes:
+  db_data:
+  claim_files:
