@@ -41,6 +41,8 @@ const store = {};
 const session = {};
 const calls = [];
 const REQUIRE = process.env.REQUIRE_TOKEN || '';
+const INITIAL_HASH = process.env.INITIAL_HASH || '';   // e.g. '#token=...' to simulate opening a shared link
+const replaced = [];
 const context = {
   document: {
     getElementById: (id) => registry[id],
@@ -50,8 +52,8 @@ const context = {
   Node: class {},
   localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
   sessionStorage: { getItem: (k) => session[k] ?? null, setItem: (k, v) => { session[k] = String(v); }, removeItem: (k) => { delete session[k]; } },
-  location: { hash: '' },
-  history: { replaceState() {} },
+  location: { hash: INITIAL_HASH, pathname: '/workbench/', search: '' },
+  history: { replaceState(...args) { replaced.push(args); context.location.hash = ''; } },
   Intl, Number, String, Object, Array, Set, Map, Date, JSON, Promise, Error, URL,
   setTimeout, clearTimeout, console,
   fetch: async (url, opts = {}) => {
@@ -77,12 +79,29 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
 const click = async (el) => { for (const fn of el.listeners.click || []) await fn({ preventDefault() {} }); await settle(); };
 const find = (root, pred) => { const out = []; walk(root, (n) => n.nodeType === 1 && pred(n) && out.push(n)); return out; };
 
+const cleanToken = vm.runInContext('cleanToken', context);
+
 let failures = 0;
 const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : '  ' + extra}`); if (!ok) failures++; };
 
 await settle();
 
-if (REQUIRE) {
+for (const [raw, expected] of [
+  ['abc-DEF_123', 'abc-DEF_123'], ['  abc-DEF_123\n', 'abc-DEF_123'], ['ACCESS_TOKEN=abc-DEF_123', 'abc-DEF_123'],
+  ['ACCESS_TOKEN="abc-DEF_123"', 'abc-DEF_123'], ["export ACCESS_TOKEN='abc-DEF_123'", 'abc-DEF_123'],
+  ['Bearer abc-DEF_123', 'abc-DEF_123'], ['"abc-DEF_123"', 'abc-DEF_123'], ['', ''],
+]) check(`cleanToken(${JSON.stringify(raw)})`, cleanToken(raw) === expected, cleanToken(raw));
+
+if (REQUIRE && INITIAL_HASH) {
+  // opened through a link that carries the token: no form, data loads, token leaves the address bar
+  check('link: no unlock form is shown', !text(registry.detail).includes('Access required'));
+  check('link: claims load', text(registry['claim-list']).includes('CLM-OK'));
+  check('link: token kept for this tab only', session['workbench.token'] === REQUIRE && !('workbench.token' in store));
+  check('link: token removed from the address bar', context.location.hash === '' && replaced.length === 1);
+  check('link: the replacement keeps no token in the new address', !JSON.stringify(replaced).includes(REQUIRE));
+  check('link: lock button is shown', registry.signout.hidden === false);
+  check('link: every data request carried the bearer token', calls.length > 0 && calls.every((c) => c[2] === `Bearer ${REQUIRE}`));
+} else if (REQUIRE) {
   // gate on: the page must show the unlock form, not data, until the token is entered
   check('locked: unlock form is shown', text(registry.detail).includes('Access required'));
   check('locked: no claims are listed', !text(registry['claim-list']).includes('CLM-'));
@@ -97,7 +116,7 @@ if (REQUIRE) {
 
   const field2 = find(registry.detail, (n) => n.tagName === 'INPUT')[0];
   const form2 = find(registry.detail, (n) => n.tagName === 'FORM')[0];
-  field2.value = REQUIRE;
+  field2.value = `  ACCESS_TOKEN="${REQUIRE}"  `;   // as copied from a .env line: must still be accepted
   for (const fn of form2.listeners.submit) await fn({ preventDefault() {} });
   await settle();
   check('right token: stored for this tab only (sessionStorage)', session['workbench.token'] === REQUIRE && !('workbench.token' in store));

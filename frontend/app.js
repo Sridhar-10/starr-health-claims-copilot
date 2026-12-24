@@ -2,8 +2,8 @@
  *
  * Every value that comes from the server is inserted as a text node
  * (never as HTML), so document text, names or snippets cannot inject markup.
- * There is no authentication in the API: the officer name is self-declared
- * and is only recorded in the audit trail.
+ * The API is protected by one shared access token (kept for this tab only).
+ * The officer name is self-declared and is only recorded in the audit trail.
  */
 'use strict';
 
@@ -78,6 +78,25 @@ const badge = (text, cls) => h('span', { class: `badge ${cls || 'b-muted'}` }, l
 
 /* -------------------------------------------------------------------- API */
 
+/* People paste the token with decoration (``ACCESS_TOKEN=abc``, quotes, ``Bearer abc``): keep only the token. */
+function cleanToken(raw) {
+  const unquote = (v) => v.replace(/^['"]+|['"]+$/g, '');
+  let value = unquote(String(raw || '').trim());
+  value = value.replace(/^(?:export\s+)?ACCESS_TOKEN\s*=\s*/i, '').replace(/^Bearer\s+/i, '');
+  return unquote(value.trim()).trim();
+}
+
+/* A link ending in ``#token=...`` unlocks this tab.  The part after ``#`` is never sent to a server;
+ * it is removed from the address bar (and the history entry) straight away. */
+function takeTokenFromLink() {
+  const match = location.hash.match(/^#token=([^&]+)$/);
+  if (!match) return;
+  let value = '';
+  try { value = cleanToken(decodeURIComponent(match[1])); } catch (error) { value = ''; }
+  if (value) sessionStorage.setItem(TOKEN_KEY, value);
+  history.replaceState(null, '', location.pathname + location.search);
+}
+
 function token() {
   return sessionStorage.getItem(TOKEN_KEY) || '';
 }
@@ -150,7 +169,7 @@ function showLogin(message) {
     class: 'review',
     onsubmit: (event) => {
       event.preventDefault();
-      sessionStorage.setItem(TOKEN_KEY, input.value.trim());
+      sessionStorage.setItem(TOKEN_KEY, cleanToken(input.value));
       showPlaceholder();   // otherwise the form stays on screen when there is no claim to open
       boot();
     },
@@ -650,4 +669,5 @@ function boot() {
   loadClaims().then(() => { if (state.selectedId) loadDetail(); });
 }
 
+takeTokenFromLink();
 boot();

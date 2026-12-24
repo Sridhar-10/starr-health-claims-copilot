@@ -99,11 +99,12 @@ def test_the_workbench_renders_real_api_output_and_keeps_hostile_text_inert(db_s
     path.write_text(json.dumps(fixtures))
 
     # once with the API open, once behind the access token (unlock form, wrong/right token, lock)
-    for required_token in ("", "s3cret-token"):
+    # the third run opens the page through a shared link that carries the token
+    for required_token, initial_hash in (("", ""), ("s3cret-token", ""), ("s3cret-token", "#token=s3cret-token")):
         result = subprocess.run(
             ["node", str(SMOKE), str(FRONTEND / "app.js"), str(path)],
             capture_output=True, text=True, timeout=60,
-            env={**os.environ, "REQUIRE_TOKEN": required_token},
+            env={**os.environ, "REQUIRE_TOKEN": required_token, "INITIAL_HASH": initial_hash},
         )
-        assert result.returncode == 0, (required_token, result.stdout + result.stderr)
+        assert result.returncode == 0, (required_token, initial_hash, result.stdout + result.stderr)
         assert "all checks passed" in result.stdout

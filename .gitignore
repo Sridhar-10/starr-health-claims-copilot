@@ -16,3 +16,4 @@ data/
 
 # Uploaded claim documents - never commit sensitive files
 storage/
+.neon

@@ -72,7 +72,8 @@ The policy PDFs and sample claims are expected in `data/assignment/` (git-ignore
 
 There are no user accounts. If `ACCESS_TOKEN` is set, `/api/v1/*` needs
 `Authorization: Bearer <token>` and the workbench shows a token prompt; reviewers are given the
-token privately (it is never in this repository). If it is unset the API is open, which is fine
+token privately (it is never in this repository). A link ending in `/workbench/#token=<token>` unlocks
+the tab it is opened in and removes the token from the address bar. If it is unset the API is open, which is fine
 locally and **not** on a public host. The officer name typed into the workbench is self-declared
 and only recorded in the audit trail. SOAP sandbox credentials are supplied through `.env`
 (never committed).

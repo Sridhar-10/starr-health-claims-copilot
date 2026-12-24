@@ -142,8 +142,21 @@ The submission needs the link to work, unattended, until **31 January**. Before 
 
 ## Reviewers and the access token
 
-With `ACCESS_TOKEN` set, someone opening the workbench sees a token prompt. Give reviewers the token
-through the submission form or another private channel, **not in the public repository or README**.
+With `ACCESS_TOKEN` set, someone opening the workbench sees a token prompt. The token is kept for that
+browser tab only, so a new tab or an incognito window asks again.
+
+To save reviewers typing, share a link that carries the token:
+
+```text
+https://<your-service>.onrender.com/workbench/#token=<ACCESS_TOKEN>
+```
+
+Opening it unlocks that tab and removes the token from the address bar straight away. The part after
+`#` is not sent to any server. Build the link in your own terminal so the token never goes through
+chat: `echo "https://<host>/workbench/#token=$(grep '^ACCESS_TOKEN=' .env | cut -d= -f2-)"`.
+A link with the token is a shared password: anyone who sees it has full access, including review and
+submit actions. Share it only where the reviewers will see it, **never in the public repository or
+README**, and change `ACCESS_TOKEN` on the host after the review period.
 If the link must open with no prompt at all, leave `ACCESS_TOKEN` unset, but then anyone with the URL
 can read claim data and trigger decisions and sandbox submissions.
 
